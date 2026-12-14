@@ -3,13 +3,14 @@ import { createKeyed, usePlugin, type ServerRef } from "@opencode/plugin/gui"
 import { Card } from "./card"
 import { createStatsFormatter } from "./format"
 import { createRecordCache, followRoots, loadConversations, type Root } from "./loader"
-import { conversationRow, orderConversations, overviewOf, roundRows, type Conversation } from "./overview"
+import { conversationRow, modelRows, orderConversations, overviewOf, roundRows, type Conversation } from "./overview"
+import { changeRange, inRange, localTime, periods, recentRange } from "./range"
 
 const firstPage = 50
 const restPage = 200
 const roundPage = 200
 
-type View = "conversations" | "rounds"
+type View = "conversations" | "models" | "rounds"
 
 export default function StatsPage() {
   const ctx = usePlugin()
@@ -17,7 +18,9 @@ export default function StatsPage() {
   const cache = createRecordCache()
   const [view, setView] = createSignal<View>("conversations")
   const [extent, setExtent] = createSignal<"first" | "all">("first")
-  const [conversations, setConversations] = createSignal<Conversation[]>([])
+  const [loaded, setConversations] = createSignal<Conversation[]>([])
+  const [range, setRange] = createSignal(recentRange(0, Date.now()))
+  const conversations = createMemo(() => inRange(loaded(), range()))
   const [status, setStatus] = createSignal<"idle" | "loading" | "done">("idle")
   const [progress, setProgress] = createSignal({ done: 0, total: 0 })
   const [failed, setFailed] = createSignal(0)
@@ -86,7 +89,7 @@ export default function StatsPage() {
         onPage: processPage(ref, signal),
       })
       const rest =
-        all && first.next !== undefined
+        (all || extent() === "all") && first.next !== undefined
           ? await followRoots({
               api: ref.client,
               limit: restPage,
@@ -155,10 +158,34 @@ export default function StatsPage() {
   })
 
   const conversationRows = createMemo(() =>
-    orderConversations(conversations()).map((conversation) => conversationRow(conversation, now())),
+    view() === "conversations" ? orderConversations(conversations()).map((conversation) => conversationRow(conversation, now())) : [],
   )
 
-  const rounds = createMemo(() => roundRows(conversations(), now()))
+  const rounds = createMemo(() => view() === "rounds" ? roundRows(conversations(), now()) : [])
+  const models = createMemo(() => view() === "models"
+    ? modelRows(conversations().flatMap((conversation) => conversation.rounds), now())
+    : [])
+
+  const ensureAll = () => {
+    if (extent() === "all") return
+    if (status() === "loading") setExtent("all")
+    else showAll()
+  }
+
+  const selectPeriod = (days: number) => {
+    setRange(recentRange(days, Date.now()))
+    setShown(roundPage)
+    if (days) ensureAll()
+  }
+
+  const editTime = (field: "start" | "end", input: HTMLInputElement) => {
+    const at = new Date(input.value).getTime()
+    if (Number.isFinite(at)) {
+      setRange(changeRange(range(), field, at))
+      setShown(roundPage)
+    }
+    input.value = localTime(range()[field])
+  }
 
   const refresh = () => {
     const ref = server()
@@ -189,6 +216,17 @@ export default function StatsPage() {
               </button>
               <button
                 type="button"
+                classList={{ "oc-stats-segment-option": true, "oc-stats-segment-on": view() === "models" }}
+                aria-pressed={view() === "models"}
+                onClick={() => {
+                  setView("models")
+                  ensureAll()
+                }}
+              >
+                {ctx.t("page.view.models")}
+              </button>
+              <button
+                type="button"
                 classList={{
                   "oc-stats-segment-option": true,
                   "oc-stats-segment-on": view() === "rounds",
@@ -206,6 +244,30 @@ export default function StatsPage() {
               onClick={refresh}
             />
           </div>
+        </div>
+
+        <div class="oc-stats-toolbar oc-stats-range">
+          <div class="oc-stats-segment" role="group" aria-label={ctx.t("range.label")}>
+            <For each={periods}>{(period) => (
+              <button type="button"
+                classList={{ "oc-stats-segment-option": true, "oc-stats-segment-on": range().days === period.days }}
+                aria-pressed={range().days === period.days}
+                onClick={() => selectPeriod(period.days)}>
+                {ctx.t(period.label)}
+              </button>
+            )}</For>
+          </div>
+          <Show when={range().days > 0}>
+            <label>{ctx.t("range.start")}
+              <input type="datetime-local" step="60" value={localTime(range().start)}
+                onChange={(event) => editTime("start", event.currentTarget)} />
+            </label>
+            <label>{ctx.t("range.end")}
+              <input type="datetime-local" step="60" value={localTime(range().end)}
+                onChange={(event) => editTime("end", event.currentTarget)} />
+            </label>
+            <span class="oc-stats-muted">{ctx.t("range.limit", { days: range().days })}</span>
+          </Show>
         </div>
 
         <div class="oc-stats-cards oc-stats-page-cards">
@@ -267,7 +329,7 @@ export default function StatsPage() {
 
           <Show
             when={conversations().length > 0}
-            fallback={<div class="oc-stats-muted">{ctx.t(status() === "done" ? "page.empty" : "page.loading")}</div>}
+            fallback={<div class="oc-stats-muted">{ctx.t(status() !== "done" ? "page.loading" : range().days ? "range.empty" : "page.empty")}</div>}
           >
             <Show when={view() === "conversations"}>
               <div class="oc-stats-table-wrap">
@@ -323,6 +385,42 @@ export default function StatsPage() {
                   </tbody>
                 </table>
               </div>
+            </Show>
+
+            <Show when={view() === "models"}>
+              <Show when={models().length} fallback={<div class="oc-stats-muted">{ctx.t("rounds.empty")}</div>}>
+                <div class="oc-stats-table-wrap">
+                  <table class="oc-stats-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{ctx.t("page.col.model")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("models.calls")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.rate")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("models.time")} ({ctx.t("round.modelTools")})</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.io")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.cache")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={models()}>{(row) => (
+                        <tr>
+                          <td>{row.model}</td>
+                          <td class="oc-stats-num">{formatter().count(row.rounds)}</td>
+                          <td class="oc-stats-num">{ctx.t("cards.rate.value", { rate: formatter().rate1(row.tokensPerSecond) })}</td>
+                          <td class="oc-stats-num">
+                            {formatter().duration(row.totalMs)}
+                            <span class="oc-stats-cell-sub">
+                              {formatter().duration(row.modelMs)} / {formatter().duration(row.toolMs)}
+                            </span>
+                          </td>
+                          <td class="oc-stats-num">{formatter().count(row.input)} / {formatter().count(row.generated)}</td>
+                          <td class="oc-stats-num">{formatter().count(row.cacheRead)} ({formatter().percent(row.hitRate)})</td>
+                        </tr>
+                      )}</For>
+                    </tbody>
+                  </table>
+                </div>
+              </Show>
             </Show>
 
             <Show when={view() === "rounds"}>

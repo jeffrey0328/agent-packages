@@ -4,6 +4,7 @@ import { createKeyed, usePlugin, type MountedSession } from "@opencode/plugin/gu
 import { Card } from "./card"
 import { isRunning, type Activity, type Phase, type Step } from "./calc"
 import { createStatsFormatter } from "./format"
+import { modelRows } from "./overview"
 import { descendantsOf } from "./tree"
 import { describeTurn, groupTurns, summarizeTurns, type Marker, type TurnRow } from "./turn"
 
@@ -11,6 +12,7 @@ export default function SessionStatsTab(props: { session: MountedSession }) {
   const ctx = usePlugin()
   const formatter = createMemo(() => createStatsFormatter(ctx.locale.locale()))
   const [now, setNow] = createSignal(Date.now())
+  const [byModel, setByModel] = createSignal(false)
 
   // The routed session and its descendants: its subagents, and their subagents.
   const ids = createMemo(() => {
@@ -101,6 +103,7 @@ export default function SessionStatsTab(props: { session: MountedSession }) {
   )
 
   const overview = createMemo(() => summarizeTurns(turns(), now()))
+  const models = createMemo(() => byModel() ? modelRows(steps(), now()) : [])
 
   // The latest round's completed (or created) time, or the live clock while a round runs.
   const clockAt = createMemo(() => {
@@ -149,23 +152,31 @@ export default function SessionStatsTab(props: { session: MountedSession }) {
     return ctx.t("phase.waiting")
   }
 
-  const RoundCard = (cardProps: { row: TurnRow }) => (
-    <div classList={{ "oc-stats-round": true, "oc-stats-round-live": cardProps.row.running }}>
+  const RoundCard = (cardProps: { row: TurnRow | ReturnType<typeof modelRows>[number] }) => (
+    <div classList={{ "oc-stats-round": true, "oc-stats-round-live": !!cardProps.row.running }}>
       <div class="oc-stats-round-head">
         <div class="oc-stats-round-id">
-          <Show when={cardProps.row.subagents > 0}>
-            <span class="oc-stats-source">{ctx.plural("turn.subagents", cardProps.row.subagents)}</span>
-          </Show>
-          <Show when={cardProps.row.phase}>
-            {(phase) => (
-              <span classList={{ "oc-stats-tool": isAmber(phase()), "oc-stats-phase": !isAmber(phase()) }}>
-                {phaseText(phase())}
-              </span>
+          <Show when={"createdAt" in cardProps.row ? cardProps.row : undefined} fallback={
+            <span class="oc-stats-mono oc-stats-truncate" title={cardProps.row.model}>{cardProps.row.model}</span>
+          }>
+            {(turn) => (
+              <>
+                <Show when={turn().subagents > 0}>
+                  <span class="oc-stats-source">{ctx.plural("turn.subagents", turn().subagents)}</span>
+                </Show>
+                <Show when={turn().phase}>
+                  {(phase) => (
+                    <span classList={{ "oc-stats-tool": isAmber(phase()), "oc-stats-phase": !isAmber(phase()) }}>
+                      {phaseText(phase())}
+                    </span>
+                  )}
+                </Show>
+                <span class="oc-stats-mono oc-stats-muted oc-stats-truncate">
+                  {formatter().clock(turn().createdAt)} · {turn().model}
+                </span>
+              </>
             )}
           </Show>
-          <span class="oc-stats-mono oc-stats-muted oc-stats-truncate">
-            {formatter().clock(cardProps.row.createdAt)} · {cardProps.row.model}
-          </span>
         </div>
         <span class="oc-stats-round-rate">
           {ctx.t("cards.rate.value", { rate: formatter().rate2(cardProps.row.tokensPerSecond) })}
@@ -173,7 +184,7 @@ export default function SessionStatsTab(props: { session: MountedSession }) {
       </div>
       <div class="oc-stats-round-grid">
         <div class="oc-stats-pair">
-          <span class="oc-stats-pair-label">{ctx.t("round.total")}</span>
+          <span class="oc-stats-pair-label">{ctx.t(byModel() ? "models.time" : "round.total")}</span>
           <span class="oc-stats-mono oc-stats-pair-value">{formatter().duration(cardProps.row.totalMs)}</span>
         </div>
         <div class="oc-stats-pair">
@@ -207,6 +218,12 @@ export default function SessionStatsTab(props: { session: MountedSession }) {
           <Show when={compacting()}>
             <span class="oc-stats-phase">{ctx.t("phase.compacting")}</span>
           </Show>
+          <select class="oc-stats-view" aria-label={ctx.t("page.view.label")}
+            value={byModel() ? "models" : "default"}
+            onChange={(event) => setByModel(event.currentTarget.value === "models")}>
+            <option value="default">{ctx.t("tab.default")}</option>
+            <option value="models">{ctx.t("tab.models")}</option>
+          </select>
         </div>
 
         <div class="oc-stats-cards">
@@ -243,11 +260,13 @@ export default function SessionStatsTab(props: { session: MountedSession }) {
 
         <div class="oc-stats-section">
           <div class="oc-stats-section-head">
-            <span class="oc-stats-muted">{ctx.t("rounds.title")}</span>
+            <span class="oc-stats-muted">{ctx.t(byModel() ? "models.title" : "rounds.title")}</span>
             <span class="oc-stats-mono oc-stats-muted">{formatter().clock(clockAt())}</span>
           </div>
-          <Show when={ordered().length > 0} fallback={<div class="oc-stats-muted">{ctx.t("rounds.empty")}</div>}>
-            <Index each={ordered()}>{(row) => <RoundCard row={row()} />}</Index>
+          <Show when={steps().length > 0} fallback={<div class="oc-stats-muted">{ctx.t("rounds.empty")}</div>}>
+            <Show when={byModel()} fallback={<Index each={ordered()}>{(row) => <RoundCard row={row()} />}</Index>}>
+              <Index each={models()}>{(row) => <RoundCard row={row()} />}</Index>
+            </Show>
           </Show>
         </div>
       </div>
