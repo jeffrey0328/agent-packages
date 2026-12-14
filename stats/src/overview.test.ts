@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import type { Tokens } from "./calc"
-import { conversationRow, orderConversations, overviewOf, roundRows, type Conversation } from "./overview"
+import { conversationRow, modelRows, orderConversations, overviewOf, roundRows, type Conversation } from "./overview"
+import { changeRange, inRange, localTime, recentRange } from "./range"
 
 function tokens(input: Partial<Tokens> & { read?: number; write?: number } = {}): Tokens {
   return {
@@ -65,6 +66,36 @@ const conversationB: Conversation = {
 const empty: Conversation = { id: "empty", updatedAt: 1, markers: [], rounds: [] }
 
 const now = 100_000
+
+test("model totals separate subagents and combine matching models across conversations", () => {
+  const extra = { ...conversationB.rounds[1], model: "m1" }
+  const rows = modelRows([...conversationA.rounds, extra, conversationB.rounds[0]], now)
+  expect(rows.map((row) => [row.model, row.rounds, row.generated])).toEqual([
+    ["m1", 3, 360], ["m2", 1, 40], ["m3", 1, undefined],
+  ])
+  expect(rows[0].hitRate).toBe(300 / 500)
+  expect(rows[0].totalMs).toBe(17_000)
+})
+
+test("all periods preserve minute precision and cap either endpoint", () => {
+  const at = new Date(2026, 0, 31, 10, 37, 45).getTime()
+  for (const days of [1, 7, 30, 365]) {
+    const range = recentRange(days, at)
+    expect(localTime(range.end)).toBe("2026-01-31T10:38")
+    expect(range.end - range.start).toBe(days * 86_400_000)
+    expect(changeRange(range, "start", range.start - 60_000).end).toBe(range.end - 60_000)
+    expect(changeRange(range, "end", range.end + 60_000).start).toBe(range.start + 60_000)
+    expect(changeRange(range, "end", range.start + 60_000).start).toBe(range.start)
+  }
+})
+
+test("a range counts calls at the start but excludes those at the end, even within one turn", () => {
+  const selected = inRange([conversationA, conversationB], { days: 1, start: 12_000, end: 19_000 })
+  expect(selected.length).toBe(1)
+  expect(overviewOf(selected, now).generated).toBe(40)
+  expect(roundRows(selected, now)[0].createdAt).toBe(12_000)
+  expect(conversationRow(selected[0], now).model).toBe("m2")
+})
 
 test("a conversation row counts turns, with subagent rounds inside the turn that started them", () => {
   expect(conversationRow(conversationA, now)).toEqual({

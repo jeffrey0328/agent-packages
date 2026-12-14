@@ -20,6 +20,23 @@
   min-width: 0;
 }
 
+.oc-stats-view {
+  margin-left: auto;
+  padding: 4px 8px;
+  border: 1px solid var(--border-weak-base);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-base);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.oc-stats-view option {
+  color: CanvasText;
+  background: Canvas;
+}
+
 .oc-stats-title {
   font-size: 14px;
   line-height: 20px;
@@ -294,8 +311,28 @@
   min-width: 0;
 }
 
+.oc-stats-range {
+  font-size: 12px;
+}
+
+.oc-stats-range label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.oc-stats-range input {
+  padding: 4px 6px;
+  border: 1px solid var(--border-weak-base);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-base);
+  font: inherit;
+}
+
 .oc-stats-segment {
   display: inline-flex;
+  flex-wrap: wrap;
   max-width: 100%;
   padding: 2px;
   border: 1px solid var(--border-weak-base);

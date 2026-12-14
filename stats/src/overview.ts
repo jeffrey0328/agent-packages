@@ -1,4 +1,4 @@
-import { isFinished, type Step } from "./calc"
+import { isFinished, summarize, type Step } from "./calc"
 import { describeTurn, groupTurns, summarizeTurns, type Marker, type TurnOverview, type TurnRow } from "./turn"
 
 // One assistant message, with the session it came from. Subagent rounds carry `source`, like in the routed panel.
@@ -29,6 +29,28 @@ export type ConversationRow = {
 export type RoundRow = TurnRow & { conversationID: string; shortID: string }
 
 export type AllOverview = TurnOverview & { conversations: number }
+
+// Group individual calls: one turn can involve several models running in parallel.
+export function modelRows(steps: readonly Step[], now: number) {
+  const groups = new Map<string, Step[]>()
+  for (const step of steps) {
+    const group = groups.get(step.model)
+    if (group) group.push(step)
+    else groups.set(step.model, [step])
+  }
+
+  return [...groups].map(([model, calls]) => {
+    const summary = summarize(calls, now)
+    const measured = calls.some(isFinished)
+    return {
+      ...summary,
+      model,
+      input: measured ? summary.input : undefined,
+      generated: measured ? summary.generated : undefined,
+      cacheRead: measured ? summary.cacheRead : undefined,
+    }
+  }).toSorted((a, b) => b.rounds - a.rounds)
+}
 
 export function conversationRow(conversation: Conversation, now: number): ConversationRow {
   const summary = summarizeTurns(turnsOf(conversation), now)
