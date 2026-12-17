@@ -18,8 +18,9 @@ The panel is a side panel tab. Open it from the **+** menu of the side panel ("S
 
 A full page, "Conversation stats", covers every conversation the desktop app knows about. Open it from its titlebar pill.
 
-- Four cards: conversations and rounds, total time with the average per round, input and output tokens, and the overall cache hit rate. They are computed from the same figures as the panel.
-- Two views: **By conversation** (one row per conversation: last activity, ID, model, rounds, average rate, total time split into model and tools, input, output, cache and hit rate) and **All rounds** (one row per round, newest first, with the subagent tag). The all-rounds view shows 200 rounds at a time; **Show more** adds 200.
+- Five cards: conversations and rounds, total time with the average per round, active time, input and output tokens, and the overall cache hit rate. They are computed from the same figures as the panel.
+- Four views: **By conversation** (one row per conversation: last activity, ID, model, rounds, average rate, total time split into model and tools, input, output, cache and hit rate), **By project** (one row per project: conversations, rounds, average rate, total time split into model and tools, input, output, cache and hit rate, last activity; ordered by total time), **By model** (one row per model: calls, average rate, cumulative time split into model and tools, input, output, cache and hit rate) and **All rounds** (one row per round, newest first, with the subagent tag). The all-rounds view shows 200 rounds at a time; **Show more** adds 200.
+- The by-project and by-model views read every conversation before summing, so their totals cover the whole server, not only the first page. A project is named by the server's project name, falling back to the directory name; conversations without either join an "Unknown project" row. Worktrees of one project count together.
 - It lists every conversation of the desktop app's server, across all projects, newest first. The first 50 load at once and the table fills as each one is read. **Show all conversations** then lists and reads the rest, page by page. Subagent sessions and archived conversations are left out.
 - **Refresh** reloads the conversations on the page. Conversations that have not changed are reused from memory, so a refresh is quick.
 - Conversations that fail to read are counted in one line; the rest still show.
@@ -31,6 +32,7 @@ A full page, "Conversation stats", covers every conversation the desktop app kno
 - Model time is from the creation to the end of the model's output (the streamed time), or to completion when there is no streamed time. Tool time is the rest, from the streamed time to completion.
 - Tokens per second is the generated tokens (output plus reasoning) divided by the time from the first streamed token to the end of the output (from creation when the first-token time is not recorded), so the wait for the first token is not counted. The overview divides the sum of tokens by the sum of model time over the finished rounds.
 - Cache hit rate is the cache read divided by the whole input (input plus cache read and write).
+- Active time is the merged length of the spans during which at least one round was running: parallel rounds and conversations count once, and the gaps between rounds count nothing. A running round counts up to now, so the figure grows live.
 
 ## Build
 

@@ -1,4 +1,4 @@
-import { isFinished, summarize, type Step } from "./calc"
+import { activeMs, isFinished, summarize, type Step } from "./calc"
 import { describeTurn, groupTurns, summarizeTurns, type Marker, type TurnOverview, type TurnRow } from "./turn"
 
 // One assistant message, with the session it came from. Subagent rounds carry `source`, like in the routed panel.
@@ -6,7 +6,16 @@ export type Round = Step & { sessionID: string }
 
 // A root session with all its descendants. `updatedAt` is the family's last activity: the newest `time.updated` among
 // the root and every descendant. `markers` are the prompts and idle markers of the root session, which bound its turns.
-export type Conversation = { id: string; title?: string; updatedAt: number; rounds: Round[]; markers: Marker[] }
+// `projectID` and `directory` come from the root session; a worktree keeps its project's id.
+export type Conversation = {
+  id: string
+  title?: string
+  projectID?: string
+  directory?: string
+  updatedAt: number
+  rounds: Round[]
+  markers: Marker[]
+}
 
 export type ConversationRow = {
   id: string
@@ -28,7 +37,43 @@ export type ConversationRow = {
 
 export type RoundRow = TurnRow & { conversationID: string; shortID: string }
 
-export type AllOverview = TurnOverview & { conversations: number }
+export type AllOverview = TurnOverview & { conversations: number; activeMs: number }
+
+export type ProjectRow = TurnOverview & {
+  projectID: string
+  directory?: string
+  conversations: number
+  lastActive: number
+}
+
+// One row per project: the conversations grouped by their root session's project, summed like the overview.
+// A conversation without a project id falls back to its directory, and one without either joins the unknown group.
+export function projectRows(conversations: readonly Conversation[], now: number): ProjectRow[] {
+  const groups = new Map<string, Conversation[]>()
+
+  for (const conversation of conversations) {
+    const key = conversation.projectID ?? conversation.directory ?? ""
+    const group = groups.get(key)
+
+    if (group) group.push(conversation)
+    else groups.set(key, [conversation])
+  }
+
+  return [...groups]
+    .map(([projectID, list]) => {
+      const byActivity = list.toSorted((a, b) => b.updatedAt - a.updatedAt)
+
+      return {
+        ...summarizeTurns(list.flatMap(turnsOf), now),
+        projectID,
+        // The most recently active conversation's directory represents the group.
+        directory: byActivity.find((conversation) => conversation.directory !== undefined)?.directory,
+        conversations: list.length,
+        lastActive: byActivity[0].updatedAt,
+      }
+    })
+    .toSorted((a, b) => b.totalMs - a.totalMs || b.rounds - a.rounds)
+}
 
 // Group individual calls: one turn can involve several models running in parallel.
 export function modelRows(steps: readonly Step[], now: number) {
@@ -91,7 +136,11 @@ export function roundRows(conversations: readonly Conversation[], now: number): 
 }
 
 export function overviewOf(conversations: readonly Conversation[], now: number): AllOverview {
-  return { ...summarizeTurns(conversations.flatMap(turnsOf), now), conversations: conversations.length }
+  return {
+    ...summarizeTurns(conversations.flatMap(turnsOf), now),
+    conversations: conversations.length,
+    activeMs: activeMs(conversations.flatMap((conversation) => conversation.rounds), now),
+  }
 }
 
 export function orderConversations(conversations: readonly Conversation[]) {

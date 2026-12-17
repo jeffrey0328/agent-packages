@@ -206,6 +206,35 @@ export function summarize(steps: Step[], now: number): Overview {
   }
 }
 
+// The merged length of the spans during which at least one round was running: parallel rounds count once, and the
+// gaps between rounds count nothing. A running round counts up to `now`.
+export function activeMs(steps: readonly Step[], now: number) {
+  const spans = steps
+    .flatMap((step) => {
+      const end = isRunning(step) ? now : step.time.completed
+
+      if (end === undefined || end <= step.time.created) return []
+
+      return [{ start: step.time.created, end }]
+    })
+    .toSorted((a, b) => a.start - b.start)
+
+  let total = 0
+  let end = -Infinity
+
+  for (const span of spans) {
+    if (span.start >= end) {
+      total += span.end - span.start
+      end = span.end
+    } else if (span.end > end) {
+      total += span.end - end
+      end = span.end
+    }
+  }
+
+  return total
+}
+
 // Whole seconds, with every unit below the largest non-zero one; a zero seconds part after minutes is dropped.
 export function formatDuration(ms: number) {
   const seconds = Math.round(Math.max(0, ms) / 1000)

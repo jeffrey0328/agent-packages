@@ -9,7 +9,7 @@ const readConcurrency = 4
 
 type Member = { id: string; time: { updated: number } }
 
-export type Root = Member & { title?: string }
+export type Root = Member & { title?: string; projectID?: string; location?: { directory: string } }
 
 type Child = Member & { agent?: string; title?: string }
 
@@ -166,6 +166,8 @@ export async function loadConversation(input: {
   return {
     id: input.root.id,
     title: input.root.title,
+    projectID: input.root.projectID,
+    directory: input.root.location?.directory,
     updatedAt: Math.max(input.root.time.updated, ...children.map((child) => child.time.updated)),
     rounds: reads.flatMap((read) => read.rounds).toSorted((a, b) => a.time.created - b.time.created),
     markers: reads.flatMap((read) => read.markers),

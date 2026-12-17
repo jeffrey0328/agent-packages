@@ -3,14 +3,14 @@ import { createKeyed, usePlugin, type ServerRef } from "@opencode/plugin/gui"
 import { Card } from "./card"
 import { createStatsFormatter } from "./format"
 import { createRecordCache, followRoots, loadConversations, type Root } from "./loader"
-import { conversationRow, modelRows, orderConversations, overviewOf, roundRows, type Conversation } from "./overview"
+import { conversationRow, modelRows, orderConversations, overviewOf, projectRows, roundRows, type Conversation, type ProjectRow } from "./overview"
 import { changeRange, inRange, localTime, periods, recentRange } from "./range"
 
 const firstPage = 50
 const restPage = 200
 const roundPage = 200
 
-type View = "conversations" | "models" | "rounds"
+type View = "conversations" | "projects" | "models" | "rounds"
 
 export default function StatsPage() {
   const ctx = usePlugin()
@@ -28,6 +28,7 @@ export default function StatsPage() {
   const [next, setNext] = createSignal<string | undefined>(undefined)
   const [shown, setShown] = createSignal(roundPage)
   const [now, setNow] = createSignal(Date.now())
+  const [projectLabels, setProjectLabels] = createSignal<Map<string, string>>(new Map())
 
   const server = () =>
     ctx.servers
@@ -115,6 +116,16 @@ export default function StatsPage() {
   createKeyed(server, (ref) => {
     start(ref, extent() === "all")
     onCleanup(() => abort?.abort())
+
+    // Project names for the by-project view; without them the rows fall back to the directory name.
+    void ref.client.project
+      .list()
+      .then((projects) =>
+        setProjectLabels(
+          new Map(projects.map((project): [string, string] => [project.id, project.name ?? baseName(project.canonical) ?? project.id])),
+        ),
+      )
+      .catch(() => {})
   })
 
   const showAll = () => {
@@ -162,9 +173,13 @@ export default function StatsPage() {
   )
 
   const rounds = createMemo(() => view() === "rounds" ? roundRows(conversations(), now()) : [])
+  const projects = createMemo(() => view() === "projects" ? projectRows(conversations(), now()) : [])
   const models = createMemo(() => view() === "models"
     ? modelRows(conversations().flatMap((conversation) => conversation.rounds), now())
     : [])
+
+  const projectLabel = (row: ProjectRow) =>
+    projectLabels().get(row.projectID) ?? baseName(row.directory) ?? (row.projectID === "" ? ctx.t("projects.unknown") : row.projectID)
 
   const ensureAll = () => {
     if (extent() === "all") return
@@ -213,6 +228,17 @@ export default function StatsPage() {
                 onClick={() => setView("conversations")}
               >
                 {ctx.t("page.view.conversations")}
+              </button>
+              <button
+                type="button"
+                classList={{ "oc-stats-segment-option": true, "oc-stats-segment-on": view() === "projects" }}
+                aria-pressed={view() === "projects"}
+                onClick={() => {
+                  setView("projects")
+                  ensureAll()
+                }}
+              >
+                {ctx.t("page.view.projects")}
               </button>
               <button
                 type="button"
@@ -288,6 +314,11 @@ export default function StatsPage() {
               model: formatter().duration(overview().modelMs),
               tool: formatter().duration(overview().toolMs),
             })}
+          />
+          <Card
+            label={ctx.t("page.cards.active.label")}
+            value={formatter().duration(overview().activeMs)}
+            sub={ctx.t("page.cards.active.sub")}
           />
           <Card
             label={ctx.t("cards.tokens.label")}
@@ -385,6 +416,57 @@ export default function StatsPage() {
                   </tbody>
                 </table>
               </div>
+            </Show>
+
+            <Show when={view() === "projects"}>
+              <Show when={projects().length} fallback={<div class="oc-stats-muted">{ctx.t("rounds.empty")}</div>}>
+                <div class="oc-stats-table-wrap">
+                  <table class="oc-stats-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{ctx.t("page.col.project")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.conversations")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.rounds")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.rate")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.time")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.io")}</th>
+                        <th scope="col" class="oc-stats-num">{ctx.t("page.col.cache")}</th>
+                        <th scope="col">{ctx.t("page.col.lastActive")}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <For each={projects()}>{(row) => (
+                        <tr>
+                          <td>
+                            <span class="oc-stats-cell-model" title={row.directory ?? row.projectID}>
+                              {projectLabel(row)}
+                            </span>
+                            <Show when={row.directory}>
+                              {(directory) => (
+                                <span class="oc-stats-cell-sub oc-stats-cell-model" title={directory()}>
+                                  {directory()}
+                                </span>
+                              )}
+                            </Show>
+                          </td>
+                          <td class="oc-stats-num">{formatter().count(row.conversations)}</td>
+                          <td class="oc-stats-num">{formatter().count(row.rounds)}</td>
+                          <td class="oc-stats-num">{ctx.t("cards.rate.value", { rate: formatter().rate1(row.tokensPerSecond) })}</td>
+                          <td class="oc-stats-num">
+                            {formatter().duration(row.totalMs)}
+                            <span class="oc-stats-cell-sub">
+                              {formatter().duration(row.modelMs)} / {formatter().duration(row.toolMs)}
+                            </span>
+                          </td>
+                          <td class="oc-stats-num">{formatter().count(row.input)} / {formatter().count(row.generated)}</td>
+                          <td class="oc-stats-num">{formatter().count(row.cacheRead)} ({formatter().percent(row.hitRate)})</td>
+                          <td>{formatter().dateTime(row.lastActive)}</td>
+                        </tr>
+                      )}</For>
+                    </tbody>
+                  </table>
+                </div>
+              </Show>
             </Show>
 
             <Show when={view() === "models"}>
@@ -505,4 +587,9 @@ export default function StatsPage() {
       </div>
     </div>
   )
+}
+
+// The last segment of a path, on either separator; a worktree's directory names its project when no name is set.
+function baseName(path: string | undefined) {
+  return path?.split(/[\\/]/).filter(Boolean).at(-1)
 }

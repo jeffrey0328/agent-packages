@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import type { Tokens } from "./calc"
-import { conversationRow, modelRows, orderConversations, overviewOf, roundRows, type Conversation } from "./overview"
+import { conversationRow, modelRows, orderConversations, overviewOf, projectRows, roundRows, type Conversation } from "./overview"
 import { changeRange, inRange, localTime, recentRange } from "./range"
 
 function tokens(input: Partial<Tokens> & { read?: number; write?: number } = {}): Tokens {
@@ -212,6 +212,37 @@ test("the overview of all conversations is the summary of all their rounds", () 
   expect(overview.tokensPerSecond).toBeCloseTo(400 / 17)
   expect(overview.totalMs).toBe(121_000)
   expect(overview.avgMs).toBe(30_250)
+  // B's running round spans 1000 to now and covers every other round, so the merged active time is one span.
+  expect(overview.activeMs).toBe(100_000)
+})
+
+test("project rows group conversations by project, sum their turns and order by total time", () => {
+  const alpha: Conversation = { ...conversationA, projectID: "p1", directory: "/projects/alpha" }
+  const worktree: Conversation = { ...conversationB, projectID: "p1", directory: "/projects/alpha-worktree" }
+  const beta: Conversation = { ...conversationA, id: "beta", projectID: "p2", directory: "/projects/beta" }
+  const rows = projectRows([beta, worktree, alpha], now)
+
+  expect(rows.map((row) => [row.projectID, row.conversations, row.rounds, row.totalMs])).toEqual([
+    ["p1", 2, 4, 121_000],
+    ["p2", 1, 2, 20_000],
+  ])
+  expect(rows[0].generated).toBe(400)
+  expect(rows[0].lastActive).toBe(30_000)
+  expect(rows[0].directory).toBe("/projects/alpha")
+})
+
+test("a conversation without a project id falls back to its directory, and one without either joins the unknown group", () => {
+  const loose: Conversation = { ...conversationB, directory: "/projects/loose" }
+  const rows = projectRows([empty, loose], now)
+
+  expect(rows.map((row) => [row.projectID, row.conversations])).toEqual([
+    ["/projects/loose", 1],
+    ["", 1],
+  ])
+})
+
+test("no conversations give no project rows", () => {
+  expect(projectRows([], now)).toEqual([])
 })
 
 test("empty input has no rows, no rate and no average", () => {
@@ -221,6 +252,7 @@ test("empty input has no rows, no rate and no average", () => {
     conversations: 0,
     rounds: 0,
     totalMs: 0,
+    activeMs: 0,
     tokensPerSecond: undefined,
     avgMs: undefined,
   })

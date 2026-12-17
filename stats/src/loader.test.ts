@@ -18,6 +18,8 @@ type FakeSession = {
   parentID?: string
   agent?: string
   title?: string
+  projectID?: string
+  location?: { directory: string }
   time: { created: number; updated: number; archived?: number }
 }
 
@@ -206,6 +208,17 @@ test("the walk reads at most 200 descendants", async () => {
   await loadConversation({ api: client.api, root: fixture.root })
 
   expect(new Set(client.messageReads).size).toBe(201)
+})
+
+test("a conversation carries its root's project id and directory", async () => {
+  const fixture = makeFixture()
+  fixture.root.projectID = "project-1"
+  fixture.root.location = { directory: "/projects/alpha" }
+  const client = fakeClient({ sessions: fixture.sessions, messages, pageSize: 10 })
+  const conversation = await loadConversation({ api: client.api, root: fixture.root })
+
+  expect(conversation.projectID).toBe("project-1")
+  expect(conversation.directory).toBe("/projects/alpha")
 })
 
 test("the conversation's updatedAt is the newest update in the family, not only the root's", async () => {

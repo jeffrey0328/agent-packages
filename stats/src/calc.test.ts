@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
 import {
+  activeMs,
   cacheHitRate,
   describeStep,
   formatDuration,
@@ -30,6 +31,29 @@ function activity(extra: Partial<Activity> = {}): Activity {
 
 test("cache hit rate is undefined when the prompt is empty", () => {
   expect(cacheHitRate(tokens())).toBeUndefined()
+})
+
+test("active time merges overlapping spans, counts adjacent ones fully and leaves out the gaps", () => {
+  const overlap = [step({ created: 0, completed: 10_000 }), step({ created: 5000, completed: 15_000 })]
+  expect(activeMs(overlap, 99_000)).toBe(15_000)
+
+  const contained = [step({ created: 0, completed: 10_000 }), step({ created: 2000, completed: 3000 })]
+  expect(activeMs(contained, 99_000)).toBe(10_000)
+
+  const adjacent = [step({ created: 0, completed: 1000 }), step({ created: 1000, completed: 2000 })]
+  expect(activeMs(adjacent, 99_000)).toBe(2000)
+
+  const apart = [step({ created: 0, completed: 1000 }), step({ created: 5000, completed: 6000 })]
+  expect(activeMs(apart, 99_000)).toBe(2000)
+})
+
+test("active time counts a running round up to now and nothing for rounds without an end", () => {
+  const live = [step({ created: 5000 }, { running: true }), step({ created: 0, completed: 10_000 })]
+  expect(activeMs(live, 20_000)).toBe(20_000)
+
+  expect(activeMs([step({ created: 1000 }, { running: false })], 20_000)).toBe(0)
+  expect(activeMs([step({ created: 1000, completed: 1000 })], 20_000)).toBe(0)
+  expect(activeMs([], 20_000)).toBe(0)
 })
 
 test("cache hit rate divides cache reads by input plus cache reads and writes", () => {
