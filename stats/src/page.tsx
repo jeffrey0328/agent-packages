@@ -316,11 +316,6 @@ export default function StatsPage() {
             })}
           />
           <Card
-            label={ctx.t("page.cards.active.label")}
-            value={formatter().duration(overview().activeMs)}
-            sub={ctx.t("page.cards.active.sub")}
-          />
-          <Card
             label={ctx.t("cards.tokens.label")}
             value={ctx.t("cards.tokens.value", {
               input: formatter().count(overview().input),
@@ -429,6 +424,7 @@ export default function StatsPage() {
                         <th scope="col" class="oc-stats-num">{ctx.t("page.col.rounds")}</th>
                         <th scope="col" class="oc-stats-num">{ctx.t("page.col.rate")}</th>
                         <th scope="col" class="oc-stats-num">{ctx.t("page.col.time")}</th>
+                        <th scope="col" class="oc-stats-num" title={ctx.t("page.col.active.sub")}>{ctx.t("page.col.active")}</th>
                         <th scope="col" class="oc-stats-num">{ctx.t("page.col.io")}</th>
                         <th scope="col" class="oc-stats-num">{ctx.t("page.col.cache")}</th>
                         <th scope="col">{ctx.t("page.col.lastActive")}</th>
@@ -458,6 +454,7 @@ export default function StatsPage() {
                               {formatter().duration(row.modelMs)} / {formatter().duration(row.toolMs)}
                             </span>
                           </td>
+                          <td class="oc-stats-num">{formatter().duration(row.activeMs)}</td>
                           <td class="oc-stats-num">{formatter().count(row.input)} / {formatter().count(row.generated)}</td>
                           <td class="oc-stats-num">{formatter().count(row.cacheRead)} ({formatter().percent(row.hitRate)})</td>
                           <td>{formatter().dateTime(row.lastActive)}</td>

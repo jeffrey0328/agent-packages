@@ -37,13 +37,14 @@ export type ConversationRow = {
 
 export type RoundRow = TurnRow & { conversationID: string; shortID: string }
 
-export type AllOverview = TurnOverview & { conversations: number; activeMs: number }
+export type AllOverview = TurnOverview & { conversations: number }
 
 export type ProjectRow = TurnOverview & {
   projectID: string
   directory?: string
   conversations: number
   lastActive: number
+  activeMs: number
 }
 
 // One row per project: the conversations grouped by their root session's project, summed like the overview.
@@ -70,6 +71,7 @@ export function projectRows(conversations: readonly Conversation[], now: number)
         directory: byActivity.find((conversation) => conversation.directory !== undefined)?.directory,
         conversations: list.length,
         lastActive: byActivity[0].updatedAt,
+        activeMs: activeMs(list.flatMap((conversation) => conversation.rounds), now),
       }
     })
     .toSorted((a, b) => b.totalMs - a.totalMs || b.rounds - a.rounds)
@@ -136,11 +138,7 @@ export function roundRows(conversations: readonly Conversation[], now: number): 
 }
 
 export function overviewOf(conversations: readonly Conversation[], now: number): AllOverview {
-  return {
-    ...summarizeTurns(conversations.flatMap(turnsOf), now),
-    conversations: conversations.length,
-    activeMs: activeMs(conversations.flatMap((conversation) => conversation.rounds), now),
-  }
+  return { ...summarizeTurns(conversations.flatMap(turnsOf), now), conversations: conversations.length }
 }
 
 export function orderConversations(conversations: readonly Conversation[]) {

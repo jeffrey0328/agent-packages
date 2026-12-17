@@ -212,8 +212,6 @@ test("the overview of all conversations is the summary of all their rounds", () 
   expect(overview.tokensPerSecond).toBeCloseTo(400 / 17)
   expect(overview.totalMs).toBe(121_000)
   expect(overview.avgMs).toBe(30_250)
-  // B's running round spans 1000 to now and covers every other round, so the merged active time is one span.
-  expect(overview.activeMs).toBe(100_000)
 })
 
 test("project rows group conversations by project, sum their turns and order by total time", () => {
@@ -229,6 +227,9 @@ test("project rows group conversations by project, sum their turns and order by 
   expect(rows[0].generated).toBe(400)
   expect(rows[0].lastActive).toBe(30_000)
   expect(rows[0].directory).toBe("/projects/alpha")
+  // In p1, B's running round spans 1000 to now and covers every other round: one merged span.
+  // In p2, A's three spans leave two gaps: 10s + 2s + 5s.
+  expect(rows.map((row) => row.activeMs)).toEqual([100_000, 17_000])
 })
 
 test("a conversation without a project id falls back to its directory, and one without either joins the unknown group", () => {
@@ -252,7 +253,6 @@ test("empty input has no rows, no rate and no average", () => {
     conversations: 0,
     rounds: 0,
     totalMs: 0,
-    activeMs: 0,
     tokensPerSecond: undefined,
     avgMs: undefined,
   })
