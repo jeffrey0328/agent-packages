@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "bot-bridge",
+  "version": "0.1.0",
+  "description": "A desktop guide and Windows slash menu for paired Feishu bots."
+}

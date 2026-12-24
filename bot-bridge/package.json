@@ -1,0 +1,22 @@
+{
+  "name": "bot-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "飞书机器人配对与斜杠菜单使用指南",
+  "type": "module",
+  "exports": {
+    "./gui-experimental": "./dist/gui-experimental.cjs"
+  },
+  "files": ["dist", "plugin.json", "docs", "src/feishu", "src/slash.cjs"],
+  "scripts": {
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@opencode/plugin": "2.5.1"
+  },
+  "devDependencies": {
+    "solid-js": "1.9.20",
+    "vite": "7.3.8",
+    "vite-plugin-solid": "2.11.17"
+  }
+}

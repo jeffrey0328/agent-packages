@@ -1,0 +1,49 @@
+.bot-bridge-guide {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  padding: 18px 16px;
+  color: var(--text-base);
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.bot-bridge-guide :is(h2, h3, summary) {
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+.bot-bridge-guide h2 { margin: 0 0 6px; font-size: 16px; }
+.bot-bridge-guide h3 { margin: 20px 0 10px; font-size: 14px; }
+.bot-bridge-guide p { margin: 0 0 10px; }
+.bot-bridge-guide ol { list-style: decimal; padding-left: 20px; margin: 16px 0; }
+.bot-bridge-guide li { padding-left: 4px; margin-bottom: 8px; }
+.bot-bridge-guide li::marker { color: var(--text-interactive-base); font-weight: 600; }
+.bot-bridge-guide :is(code, pre) { font-family: var(--font-family-mono); font-size: 12px; }
+.bot-bridge-guide code { color: var(--text-interactive-base); }
+.bot-bridge-guide pre {
+  white-space: pre-wrap;
+  padding: 8px;
+  border: 1px solid var(--border-weak-base);
+  border-radius: 6px;
+  margin: 0 0 10px;
+  user-select: text;
+}
+
+.bot-bridge-guide .bot-bridge-note {
+  padding: 8px 12px;
+  border-left: 2px solid var(--border-interactive-base);
+  background: color-mix(in srgb, var(--text-interactive-base) 6%, transparent);
+}
+
+.bot-bridge-guide dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0 0 20px;
+}
+
+.bot-bridge-guide dd { margin: 0; }
+.bot-bridge-guide details { border-top: 1px solid var(--border-weak-base); }
+.bot-bridge-guide summary { display: list-item; padding: 11px 0; cursor: pointer; }
