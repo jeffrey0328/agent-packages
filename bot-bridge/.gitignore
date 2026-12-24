@@ -1,0 +1,5 @@
+src/feishu/bin/
+src/feishu/obj/
+node_modules/
+__pycache__/
+local.md
